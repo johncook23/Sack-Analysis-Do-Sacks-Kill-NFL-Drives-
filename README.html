@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="John Cook">
+
+<title>Sack Analysis: Do Sacks Kill NFL Drives?</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="README_files/libs/clipboard/clipboard.min.js"></script>
+<script src="README_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="README_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="README_files/libs/quarto-html/popper.min.js"></script>
+<script src="README_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="README_files/libs/quarto-html/anchor.min.js"></script>
+<link href="README_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="README_files/libs/quarto-html/quarto-syntax-highlighting-15634bcf2e68342d4ad2dfa704d543f6.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="README_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="README_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="README_files/libs/bootstrap/bootstrap-138a6193a3bd40baf1e627da441a4734.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Sack Analysis: Do Sacks Kill NFL Drives?</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>John Cook </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="overview" class="level2">
+<h2 class="anchored" data-anchor-id="overview">Overview</h2>
+<p>This project scrapes play-by-play data for every completed 2026 NFL game from ESPN (Weeks 1-13, 180 games and 28,235 plays) and uses it to ask whether sacks kill drives. Comparing identical down-and-distance situations shows that a sack cuts a drive’s chances of scoring by roughly 30% compared with an incompletion. The sections below cover the data collection, the cleaning steps, and nine visualizations.</p>
+</section>
+<section id="step-1-pull-from-espn" class="level2">
+<h2 class="anchored" data-anchor-id="step-1-pull-from-espn">STEP 1: Pull from ESPN</h2>
+<div id="69494fe2" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> requests</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bs4 <span class="im">import</span> BeautifulSoup</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>url <span class="op">=</span> <span class="st">"https://www.espn.com/nfl/playbyplay/_/gameId/401872656"</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>headers <span class="op">=</span> {</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="st">"User-Agent"</span>: <span class="st">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:159.0) Gecko/20100101 Firefox/159.0"</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>resp <span class="op">=</span> requests.get(url, headers<span class="op">=</span>headers)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(resp.status_code)</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"Borregales kicks 63 yards"</span> <span class="kw">in</span> resp.text)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>soup <span class="op">=</span> BeautifulSoup(resp.text, <span class="st">"html.parser"</span>)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">len</span>(soup.find_all(<span class="st">"section"</span>)))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-2-get-the-first-drive" class="level2">
+<h2 class="anchored" data-anchor-id="step-2-get-the-first-drive">STEP 2: Get the first drive</h2>
+<p>Each drive on the page is a section holding a drive summary and one card per play. The first drive is a Seattle punt that ESPN summarizes as 5 plays and 25 yards, while the page lists eight rows once the kickoff, a penalty, and the punt are included.</p>
+<div id="8e4bc456" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>drives <span class="op">=</span> soup.select(<span class="st">'section[data-testid="prism-Accordion"]'</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"drives:"</span>, <span class="bu">len</span>(drives))</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>first_drive <span class="op">=</span> drives[<span class="dv">0</span>]</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(first_drive.select_one(<span class="st">"button"</span>).get_text(<span class="st">" | "</span>, strip<span class="op">=</span><span class="va">True</span>))</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> card <span class="kw">in</span> first_drive.select(<span class="st">'section[data-testid="prism-LayoutCard"]'</span>):</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(card.get_text(<span class="st">" | "</span>, strip<span class="op">=</span><span class="va">True</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-3-convert-to-dataframe" class="level2">
+<h2 class="anchored" data-anchor-id="step-3-convert-to-dataframe">STEP 3: Convert to Dataframe</h2>
+<p>Every play becomes one row with its game, drive, offense, quarter, clock, play type, down, distance, yard line, and description. The season opener produces 149 plays across 19 drives.</p>
+<div id="df935a61" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> re</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> time</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> requests</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bs4 <span class="im">import</span> BeautifulSoup</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>HEADERS <span class="op">=</span> {</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="st">"User-Agent"</span>: <span class="st">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:159.0) Gecko/20100101 Firefox/159.0"</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> scrape_game(game_id):</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    url <span class="op">=</span> <span class="ss">f"https://www.espn.com/nfl/playbyplay/_/gameId/</span><span class="sc">{</span>game_id<span class="sc">}</span><span class="ss">"</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    resp <span class="op">=</span> requests.get(url, headers<span class="op">=</span>HEADERS, timeout<span class="op">=</span><span class="dv">30</span>)</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    resp.raise_for_status()</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    soup <span class="op">=</span> BeautifulSoup(resp.text, <span class="st">"html.parser"</span>)</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    drives <span class="op">=</span> soup.select(<span class="st">'section[data-testid="prism-Accordion"]'</span>)</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    rows <span class="op">=</span> []</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i, drive <span class="kw">in</span> <span class="bu">enumerate</span>(drives, start<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>        summary <span class="op">=</span> <span class="bu">list</span>(drive.select_one(<span class="st">"button"</span>).stripped_strings)</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>        drive_result <span class="op">=</span> summary[<span class="dv">0</span>]</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>        img <span class="op">=</span> drive.select_one(<span class="st">"picture img"</span>)</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>        m <span class="op">=</span> re.search(<span class="vs">r"/scoreboard/</span><span class="kw">(</span><span class="dv">\w</span><span class="op">+</span><span class="kw">)</span><span class="ch">\.</span><span class="vs">png"</span>, img[<span class="st">"src"</span>]) <span class="cf">if</span> img <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>        offense <span class="op">=</span> m.group(<span class="dv">1</span>).upper() <span class="cf">if</span> m <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>        drive_plays <span class="op">=</span> drive_yards <span class="op">=</span> drive_time <span class="op">=</span> <span class="va">None</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>        m <span class="op">=</span> re.search(<span class="vs">r"</span><span class="kw">(</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs"> plays</span><span class="op">?</span><span class="vs">, </span><span class="kw">(</span><span class="vs">-</span><span class="op">?</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs"> yards</span><span class="op">?</span><span class="vs">, </span><span class="kw">(</span><span class="dv">\d</span><span class="op">+</span><span class="vs">:</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs">"</span>, summary[<span class="dv">1</span>])</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> m:</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>            drive_plays, drive_yards, drive_time <span class="op">=</span> <span class="bu">int</span>(m.group(<span class="dv">1</span>)), <span class="bu">int</span>(m.group(<span class="dv">2</span>)), m.group(<span class="dv">3</span>)</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> card <span class="kw">in</span> drive.select(<span class="st">'section[data-testid="prism-LayoutCard"]'</span>):</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>            parts <span class="op">=</span> <span class="bu">list</span>(card.stripped_strings)</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="bu">len</span>(parts) <span class="op">&lt;</span> <span class="dv">3</span> <span class="kw">or</span> <span class="st">" - "</span> <span class="kw">not</span> <span class="kw">in</span> parts[<span class="dv">1</span>]:</span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>                <span class="cf">continue</span></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>            play_type <span class="op">=</span> parts[<span class="dv">0</span>]</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>            clock, quarter <span class="op">=</span> parts[<span class="dv">1</span>].split(<span class="st">" - "</span>)</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>            description <span class="op">=</span> parts[<span class="dv">2</span>]</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>            down <span class="op">=</span> distance <span class="op">=</span> yard_line <span class="op">=</span> <span class="va">None</span></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="bu">len</span>(parts) <span class="op">&gt;</span> <span class="dv">3</span>:</span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>                m <span class="op">=</span> re.match(<span class="vs">r"</span><span class="kw">(</span><span class="dv">\d</span><span class="kw">)</span><span class="dv">\w\w</span><span class="vs"> &amp; </span><span class="kw">(</span><span class="dv">\w</span><span class="op">+</span><span class="kw">)</span><span class="vs"> at </span><span class="kw">(</span><span class="dv">.</span><span class="op">+</span><span class="kw">)</span><span class="vs">"</span>, parts[<span class="dv">3</span>])</span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> m:</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>                    down, distance, yard_line <span class="op">=</span> m.groups()</span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>            rows.append({</span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>                <span class="st">"game_id"</span>: game_id,</span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>                <span class="st">"drive"</span>: i,</span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>                <span class="st">"offense"</span>: offense,</span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>                <span class="st">"drive_result"</span>: drive_result,</span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>                <span class="st">"drive_plays"</span>: drive_plays,</span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a>                <span class="st">"drive_yards"</span>: drive_yards,</span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a>                <span class="st">"drive_time"</span>: drive_time,</span>
+<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a>                <span class="st">"quarter"</span>: quarter,</span>
+<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a>                <span class="st">"clock"</span>: clock,</span>
+<span id="cb3-57"><a href="#cb3-57" aria-hidden="true" tabindex="-1"></a>                <span class="st">"play_type"</span>: play_type,</span>
+<span id="cb3-58"><a href="#cb3-58" aria-hidden="true" tabindex="-1"></a>                <span class="st">"down"</span>: down,</span>
+<span id="cb3-59"><a href="#cb3-59" aria-hidden="true" tabindex="-1"></a>                <span class="st">"distance"</span>: distance,</span>
+<span id="cb3-60"><a href="#cb3-60" aria-hidden="true" tabindex="-1"></a>                <span class="st">"yard_line"</span>: yard_line,</span>
+<span id="cb3-61"><a href="#cb3-61" aria-hidden="true" tabindex="-1"></a>                <span class="st">"description"</span>: description,</span>
+<span id="cb3-62"><a href="#cb3-62" aria-hidden="true" tabindex="-1"></a>            })</span>
+<span id="cb3-63"><a href="#cb3-63" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> rows:</span>
+<span id="cb3-64"><a href="#cb3-64" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> pd.DataFrame()</span>
+<span id="cb3-65"><a href="#cb3-65" aria-hidden="true" tabindex="-1"></a>    df <span class="op">=</span> pd.DataFrame(rows)</span>
+<span id="cb3-66"><a href="#cb3-66" aria-hidden="true" tabindex="-1"></a>    df.insert(<span class="dv">1</span>, <span class="st">"play_num"</span>, <span class="bu">range</span>(<span class="dv">1</span>, <span class="bu">len</span>(df) <span class="op">+</span> <span class="dv">1</span>))</span>
+<span id="cb3-67"><a href="#cb3-67" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> df</span>
+<span id="cb3-68"><a href="#cb3-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-69"><a href="#cb3-69" aria-hidden="true" tabindex="-1"></a>game_df <span class="op">=</span> scrape_game(<span class="st">"401872656"</span>)</span>
+<span id="cb3-70"><a href="#cb3-70" aria-hidden="true" tabindex="-1"></a>game_df.shape</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-4-get-game-ids-from-week-1" class="level2">
+<h2 class="anchored" data-anchor-id="step-4-get-game-ids-from-week-1">STEP 4: Get Game IDs from Week 1</h2>
+<p>ESPN’s weekly schedule links contain each game’s ID.</p>
+<div id="c4045a28" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> get_game_ids(week, year<span class="op">=</span><span class="dv">2026</span>, seasontype<span class="op">=</span><span class="dv">2</span>):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    url <span class="op">=</span> <span class="ss">f"https://www.espn.com/nfl/schedule/_/week/</span><span class="sc">{</span>week<span class="sc">}</span><span class="ss">/year/</span><span class="sc">{</span>year<span class="sc">}</span><span class="ss">/seasontype/</span><span class="sc">{</span>seasontype<span class="sc">}</span><span class="ss">"</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    resp <span class="op">=</span> requests.get(url, headers<span class="op">=</span>HEADERS, timeout<span class="op">=</span><span class="dv">30</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    resp.raise_for_status()</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    soup <span class="op">=</span> BeautifulSoup(resp.text, <span class="st">"html.parser"</span>)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    ids <span class="op">=</span> []</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> a <span class="kw">in</span> soup.select(<span class="st">'a[href*="/gameId/"]'</span>):</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>        m <span class="op">=</span> re.search(<span class="vs">r"/gameId/</span><span class="kw">(</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs">"</span>, a[<span class="st">"href"</span>])</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> m <span class="kw">and</span> m.group(<span class="dv">1</span>) <span class="kw">not</span> <span class="kw">in</span> ids:</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>            ids.append(m.group(<span class="dv">1</span>))</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> ids</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>week1_ids <span class="op">=</span> get_game_ids(<span class="dv">1</span>)</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">len</span>(week1_ids))</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(week1_ids)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-5-pull-every-game" class="level2">
+<h2 class="anchored" data-anchor-id="step-5-pull-every-game">STEP 5: Pull Every Game</h2>
+<p>Looping through Weeks 1-13. Games that have not been played yet return no plays and are skipped.</p>
+<div id="e5c25841" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>all_games <span class="op">=</span> []</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>failed <span class="op">=</span> []</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>skipped <span class="op">=</span> []</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> week <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, <span class="dv">14</span>):</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">try</span>:</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>        ids <span class="op">=</span> get_game_ids(week)</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">except</span> <span class="pp">Exception</span> <span class="im">as</span> e:</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"Week </span><span class="sc">{</span>week<span class="sc">}</span><span class="ss">: could not get game IDs (</span><span class="sc">{</span>e<span class="sc">}</span><span class="ss">)"</span>)</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">continue</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"Week </span><span class="sc">{</span>week<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span><span class="bu">len</span>(ids)<span class="sc">}</span><span class="ss"> games"</span>)</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> gid <span class="kw">in</span> ids:</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span>:</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>            df <span class="op">=</span> scrape_game(gid)</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> df.empty:</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>                skipped.append(gid)</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>                <span class="cf">continue</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> df[<span class="st">"quarter"</span>].iloc[<span class="op">-</span><span class="dv">1</span>] <span class="kw">not</span> <span class="kw">in</span> (<span class="st">"4th"</span>, <span class="st">"OT"</span>):</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>                <span class="bu">print</span>(<span class="ss">f"  note: </span><span class="sc">{</span>gid<span class="sc">}</span><span class="ss"> may be unfinished"</span>)</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>            df.insert(<span class="dv">1</span>, <span class="st">"week"</span>, week)</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>            all_games.append(df)</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>        <span class="cf">except</span> <span class="pp">Exception</span> <span class="im">as</span> e:</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>            failed.append((gid, <span class="bu">str</span>(e)))</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(<span class="ss">f"  failed: </span><span class="sc">{</span>gid<span class="sc">}</span><span class="ss"> (</span><span class="sc">{</span>e<span class="sc">}</span><span class="ss">)"</span>)</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>        time.sleep(<span class="fl">1.5</span>)</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>season_df <span class="op">=</span> pd.concat(all_games, ignore_index<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(season_df.shape)</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"games scraped:"</span>, season_df[<span class="st">"game_id"</span>].nunique())</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"skipped (not played):"</span>, <span class="bu">len</span>(skipped))</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"failed:"</span>, failed)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-6-save-dataframe" class="level2">
+<h2 class="anchored" data-anchor-id="step-6-save-dataframe">STEP 6: Save dataframe</h2>
+<p>The full season is saved as <code>nfl_2026_playbyplay.csv</code>, one row per play, so the analysis can run without re-scraping ESPN.</p>
+<div id="48b6d9e6" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>save_path <span class="op">=</span> os.path.expanduser(<span class="st">"~/Documents/nfl_2026_playbyplay.csv"</span>)</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>season_df.to_csv(save_path, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"saved to"</span>, save_path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="step-7-filter-down-the-data" class="level2">
+<h2 class="anchored" data-anchor-id="step-7-filter-down-the-data">STEP 7: Filter down the data</h2>
+<p>In order to do further analysis on play-by-play stats, the data needs to be cleaned up. This block creates the following variables and leaves 23,151 scrimmage plays (runs, passes, and sacks) for analysis:</p>
+<ul>
+<li><strong>play_cat:</strong> run, pass (including incompletions and interceptions), sack, penalty, punt, kickoff, field goal, two-point, admin, or other.</li>
+<li><strong>yards_gained:</strong> yards on the play for runs, passes, and sacks only, with sacks coming out negative.</li>
+<li><strong>distance_num:</strong> distance as a number, where “Goal” is converted to the yards to the end zone.</li>
+<li><strong>success:</strong> 1 or 0 using the standard success-rate thresholds (gaining 40% of the yards needed on 1st down, 60% on 2nd, and 100% on 3rd and 4th), and 0 on turnovers.</li>
+<li><strong>next_down / next_distance:</strong> the situation on the following snap in the same drive, which is blank when the drive ended on that play.</li>
+<li><strong>plays:</strong> just the scrimmage plays (no kickoffs, punts, kicks, or no-play penalties), which is what the analysis runs on.</li>
+</ul>
+<div id="83c783de" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> season_df.copy()</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>pt <span class="op">=</span> df[<span class="st">"play_type"</span>].<span class="bu">str</span>.lower()</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>desc <span class="op">=</span> df[<span class="st">"description"</span>].<span class="bu">str</span>.lower()</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="co"># --- numeric columns ---</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"down"</span>] <span class="op">=</span> pd.to_numeric(df[<span class="st">"down"</span>], errors<span class="op">=</span><span class="st">"coerce"</span>)</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"quarter_num"</span>] <span class="op">=</span> df[<span class="st">"quarter"</span>].<span class="bu">map</span>({<span class="st">"1st"</span>: <span class="dv">1</span>, <span class="st">"2nd"</span>: <span class="dv">2</span>, <span class="st">"3rd"</span>: <span class="dv">3</span>, <span class="st">"4th"</span>: <span class="dv">4</span>, <span class="st">"OT"</span>: <span class="dv">5</span>})</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"yardline_num"</span>] <span class="op">=</span> pd.to_numeric(df[<span class="st">"yard_line"</span>].<span class="bu">str</span>.extract(<span class="vs">r"</span><span class="kw">(</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="dv">$</span><span class="vs">"</span>)[<span class="dv">0</span>], errors<span class="op">=</span><span class="st">"coerce"</span>)</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="co"># --- distance ---</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>is_goal <span class="op">=</span> df[<span class="st">"distance"</span>].<span class="bu">str</span>.lower().eq(<span class="st">"goal"</span>)</span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"goal_to_go"</span>] <span class="op">=</span> is_goal</span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"distance_num"</span>] <span class="op">=</span> pd.to_numeric(df[<span class="st">"distance"</span>], errors<span class="op">=</span><span class="st">"coerce"</span>)</span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>df.loc[is_goal, <span class="st">"distance_num"</span>] <span class="op">=</span> df.loc[is_goal, <span class="st">"yardline_num"</span>]</span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="co"># --- play category ---</span></span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"play_cat"</span>] <span class="op">=</span> np.select(</span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>    [</span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="st">"kickoff"</span>),</span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>        desc.<span class="bu">str</span>.contains(<span class="st">"two-point"</span>),</span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="st">"punt"</span>),</span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="vs">r"field goal</span><span class="cf">|</span><span class="dv">\b</span><span class="vs">fg</span><span class="dv">\b</span><span class="vs">"</span>),</span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="st">"sack"</span>),</span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="st">"penalty"</span>),</span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="vs">r"pass</span><span class="cf">|</span><span class="vs">incompletion</span><span class="cf">|</span><span class="vs">interception"</span>),</span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="vs">r"</span><span class="dv">\b</span><span class="vs">run</span><span class="dv">\b</span><span class="cf">|</span><span class="vs">rush"</span>),</span>
+<span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a>        pt.<span class="bu">str</span>.contains(<span class="vs">r"timeout</span><span class="cf">|</span><span class="vs">end of</span><span class="cf">|</span><span class="vs">two-minute</span><span class="cf">|</span><span class="vs">two minute"</span>),</span>
+<span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a>    ],</span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a>    [<span class="st">"kickoff"</span>, <span class="st">"two_point"</span>, <span class="st">"punt"</span>, <span class="st">"field_goal"</span>, <span class="st">"sack"</span>, <span class="st">"penalty"</span>,</span>
+<span id="cb7-33"><a href="#cb7-33" aria-hidden="true" tabindex="-1"></a>     <span class="st">"pass"</span>, <span class="st">"run"</span>, <span class="st">"admin"</span>],</span>
+<span id="cb7-34"><a href="#cb7-34" aria-hidden="true" tabindex="-1"></a>    default<span class="op">=</span><span class="st">"other"</span>,</span>
+<span id="cb7-35"><a href="#cb7-35" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb7-36"><a href="#cb7-36" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"no_play"</span>] <span class="op">=</span> desc.<span class="bu">str</span>.contains(<span class="st">"no play"</span>)</span>
+<span id="cb7-37"><a href="#cb7-37" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"scramble"</span>] <span class="op">=</span> desc.<span class="bu">str</span>.contains(<span class="st">"scramble"</span>)</span>
+<span id="cb7-38"><a href="#cb7-38" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"turnover"</span>] <span class="op">=</span> desc.<span class="bu">str</span>.contains(<span class="st">"intercepted"</span>) <span class="op">|</span> (pt.<span class="bu">str</span>.contains(<span class="st">"fumble"</span>) <span class="op">&amp;</span> <span class="op">~</span>pt.<span class="bu">str</span>.contains(<span class="st">"own"</span>))</span>
+<span id="cb7-39"><a href="#cb7-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-40"><a href="#cb7-40" aria-hidden="true" tabindex="-1"></a><span class="co"># Reclassify fumbled plays</span></span>
+<span id="cb7-41"><a href="#cb7-41" aria-hidden="true" tabindex="-1"></a>fum <span class="op">=</span> pt.<span class="bu">str</span>.contains(<span class="st">"fumble recovery|fumble return"</span>) <span class="op">&amp;</span> <span class="op">~</span>desc.<span class="bu">str</span>.contains(<span class="st">"punts|kicks"</span>)</span>
+<span id="cb7-42"><a href="#cb7-42" aria-hidden="true" tabindex="-1"></a>df.loc[fum <span class="op">&amp;</span> desc.<span class="bu">str</span>.contains(<span class="st">"sacked"</span>), <span class="st">"play_cat"</span>] <span class="op">=</span> <span class="st">"sack"</span></span>
+<span id="cb7-43"><a href="#cb7-43" aria-hidden="true" tabindex="-1"></a>df.loc[fum <span class="op">&amp;</span> df[<span class="st">"play_cat"</span>].eq(<span class="st">"other"</span>) <span class="op">&amp;</span> desc.<span class="bu">str</span>.contains(<span class="st">"pass"</span>), <span class="st">"play_cat"</span>] <span class="op">=</span> <span class="st">"pass"</span></span>
+<span id="cb7-44"><a href="#cb7-44" aria-hidden="true" tabindex="-1"></a>df.loc[fum <span class="op">&amp;</span> df[<span class="st">"play_cat"</span>].eq(<span class="st">"other"</span>), <span class="st">"play_cat"</span>] <span class="op">=</span> <span class="st">"run"</span></span>
+<span id="cb7-45"><a href="#cb7-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-46"><a href="#cb7-46" aria-hidden="true" tabindex="-1"></a><span class="co"># --- yards gained ---</span></span>
+<span id="cb7-47"><a href="#cb7-47" aria-hidden="true" tabindex="-1"></a>from_type <span class="op">=</span> pd.to_numeric(df[<span class="st">"play_type"</span>].<span class="bu">str</span>.extract(<span class="vs">r"</span><span class="dv">^</span><span class="kw">(</span><span class="vs">-</span><span class="op">?</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs">-yd"</span>)[<span class="dv">0</span>], errors<span class="op">=</span><span class="st">"coerce"</span>)</span>
+<span id="cb7-48"><a href="#cb7-48" aria-hidden="true" tabindex="-1"></a>from_desc <span class="op">=</span> pd.to_numeric(df[<span class="st">"description"</span>].<span class="bu">str</span>.extract(<span class="vs">r"for </span><span class="kw">(</span><span class="vs">-</span><span class="op">?</span><span class="dv">\d</span><span class="op">+</span><span class="kw">)</span><span class="vs"> yards</span><span class="op">?</span><span class="vs">"</span>)[<span class="dv">0</span>], errors<span class="op">=</span><span class="st">"coerce"</span>)</span>
+<span id="cb7-49"><a href="#cb7-49" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"yards_gained"</span>] <span class="op">=</span> from_type.fillna(from_desc)</span>
+<span id="cb7-50"><a href="#cb7-50" aria-hidden="true" tabindex="-1"></a>df.loc[desc.<span class="bu">str</span>.contains(<span class="st">"no gain"</span>) <span class="op">&amp;</span> df[<span class="st">"yards_gained"</span>].isna(), <span class="st">"yards_gained"</span>] <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb7-51"><a href="#cb7-51" aria-hidden="true" tabindex="-1"></a>df.loc[pt.eq(<span class="st">"incompletion"</span>) <span class="op">|</span> pt.<span class="bu">str</span>.contains(<span class="st">"interception"</span>), <span class="st">"yards_gained"</span>] <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb7-52"><a href="#cb7-52" aria-hidden="true" tabindex="-1"></a>df.loc[<span class="op">~</span>df[<span class="st">"play_cat"</span>].isin([<span class="st">"run"</span>, <span class="st">"pass"</span>, <span class="st">"sack"</span>]), <span class="st">"yards_gained"</span>] <span class="op">=</span> np.nan</span>
+<span id="cb7-53"><a href="#cb7-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-54"><a href="#cb7-54" aria-hidden="true" tabindex="-1"></a><span class="co"># --- success: 40% of the yards needed on 1st, 60% on 2nd, 100% on 3rd/4th ---</span></span>
+<span id="cb7-55"><a href="#cb7-55" aria-hidden="true" tabindex="-1"></a>need <span class="op">=</span> df[<span class="st">"down"</span>].<span class="bu">map</span>({<span class="dv">1</span>: <span class="fl">0.4</span>, <span class="dv">2</span>: <span class="fl">0.6</span>, <span class="dv">3</span>: <span class="fl">1.0</span>, <span class="dv">4</span>: <span class="fl">1.0</span>})</span>
+<span id="cb7-56"><a href="#cb7-56" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"success"</span>] <span class="op">=</span> (df[<span class="st">"yards_gained"</span>] <span class="op">&gt;=</span> need <span class="op">*</span> df[<span class="st">"distance_num"</span>]).astype(<span class="bu">float</span>)</span>
+<span id="cb7-57"><a href="#cb7-57" aria-hidden="true" tabindex="-1"></a>df.loc[df[[<span class="st">"yards_gained"</span>, <span class="st">"distance_num"</span>]].isna().<span class="bu">any</span>(axis<span class="op">=</span><span class="dv">1</span>) <span class="op">|</span> need.isna(), <span class="st">"success"</span>] <span class="op">=</span> np.nan</span>
+<span id="cb7-58"><a href="#cb7-58" aria-hidden="true" tabindex="-1"></a>df.loc[df[<span class="st">"turnover"</span>] <span class="op">&amp;</span> df[<span class="st">"success"</span>].notna(), <span class="st">"success"</span>] <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb7-59"><a href="#cb7-59" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-60"><a href="#cb7-60" aria-hidden="true" tabindex="-1"></a><span class="co"># --- situation on the next snap (within the same drive) ---</span></span>
+<span id="cb7-61"><a href="#cb7-61" aria-hidden="true" tabindex="-1"></a>sit <span class="op">=</span> df[df[<span class="st">"down"</span>].notna()]</span>
+<span id="cb7-62"><a href="#cb7-62" aria-hidden="true" tabindex="-1"></a>grp <span class="op">=</span> sit.groupby([<span class="st">"game_id"</span>, <span class="st">"drive"</span>])</span>
+<span id="cb7-63"><a href="#cb7-63" aria-hidden="true" tabindex="-1"></a>df.loc[sit.index, <span class="st">"next_down"</span>] <span class="op">=</span> grp[<span class="st">"down"</span>].shift(<span class="op">-</span><span class="dv">1</span>)</span>
+<span id="cb7-64"><a href="#cb7-64" aria-hidden="true" tabindex="-1"></a>df.loc[sit.index, <span class="st">"next_distance"</span>] <span class="op">=</span> grp[<span class="st">"distance_num"</span>].shift(<span class="op">-</span><span class="dv">1</span>)</span>
+<span id="cb7-65"><a href="#cb7-65" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-66"><a href="#cb7-66" aria-hidden="true" tabindex="-1"></a><span class="co"># --- drive outcome ---</span></span>
+<span id="cb7-67"><a href="#cb7-67" aria-hidden="true" tabindex="-1"></a>df[<span class="st">"drive_scored"</span>] <span class="op">=</span> df[<span class="st">"drive_result"</span>].<span class="bu">str</span>.lower().isin([<span class="st">"touchdown"</span>, <span class="st">"field goal"</span>])</span>
+<span id="cb7-68"><a href="#cb7-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-69"><a href="#cb7-69" aria-hidden="true" tabindex="-1"></a><span class="co"># --- offensive plays for the analysis ---</span></span>
+<span id="cb7-70"><a href="#cb7-70" aria-hidden="true" tabindex="-1"></a>plays <span class="op">=</span> df[</span>
+<span id="cb7-71"><a href="#cb7-71" aria-hidden="true" tabindex="-1"></a>    df[<span class="st">"play_cat"</span>].isin([<span class="st">"run"</span>, <span class="st">"pass"</span>, <span class="st">"sack"</span>])</span>
+<span id="cb7-72"><a href="#cb7-72" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span> <span class="op">~</span>df[<span class="st">"no_play"</span>]</span>
+<span id="cb7-73"><a href="#cb7-73" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span> df[<span class="st">"down"</span>].notna()</span>
+<span id="cb7-74"><a href="#cb7-74" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span> df[<span class="st">"distance_num"</span>].notna()</span>
+<span id="cb7-75"><a href="#cb7-75" aria-hidden="true" tabindex="-1"></a>].copy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="viz-1-how-drives-end" class="level2">
+<h2 class="anchored" data-anchor-id="viz-1-how-drives-end">VIZ 1: How Drives End</h2>
+<p>About 37.4% of drives end in points, with touchdowns at 24.0% and field goals at 17.4%, which slightly beats the 37.3% that end in a punt. Turnovers (12.0%) and turnovers on downs (5.7%) make up most of the rest. Drives that end at the half or the end of the game are excluded, leaving 3,684 drives as the baseline for the later comparisons.</p>
+<div id="07807dd6" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> seaborn <span class="im">as</span> sns</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> group_result(r):</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    r <span class="op">=</span> r.lower()</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="st">"touchdown"</span>: <span class="cf">return</span> <span class="st">"Touchdown"</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="st">"field goal"</span>: <span class="cf">return</span> <span class="st">"Field goal"</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="st">"punt"</span>: <span class="cf">return</span> <span class="st">"Punt"</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="kw">in</span> (<span class="st">"interception"</span>, <span class="st">"fumble"</span>): <span class="cf">return</span> <span class="st">"Turnover"</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="st">"downs"</span>: <span class="cf">return</span> <span class="st">"Turnover on downs"</span></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="kw">in</span> (<span class="st">"missed fg"</span>, <span class="st">"blocked fg"</span>): <span class="cf">return</span> <span class="st">"Missed/blocked FG"</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="kw">in</span> (<span class="st">"end of half"</span>, <span class="st">"end of game"</span>): <span class="cf">return</span> <span class="st">"End of half/game"</span></span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="st">"Other"</span></span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a>drives <span class="op">=</span> df.drop_duplicates([<span class="st">"game_id"</span>, <span class="st">"drive"</span>]).copy()</span>
+<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>drives[<span class="st">"result_group"</span>] <span class="op">=</span> drives[<span class="st">"drive_result"</span>].<span class="bu">map</span>(group_result)</span>
+<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a>real <span class="op">=</span> drives[drives[<span class="st">"result_group"</span>] <span class="op">!=</span> <span class="st">"End of half/game"</span>]</span>
+<span id="cb8-18"><a href="#cb8-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-19"><a href="#cb8-19" aria-hidden="true" tabindex="-1"></a>pct <span class="op">=</span> real[<span class="st">"result_group"</span>].value_counts(normalize<span class="op">=</span><span class="va">True</span>).mul(<span class="dv">100</span>).<span class="bu">round</span>(<span class="dv">1</span>)</span>
+<span id="cb8-20"><a href="#cb8-20" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">len</span>(real), <span class="st">"drives"</span>)</span>
+<span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(pct)</span>
+<span id="cb8-22"><a href="#cb8-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="fl">4.5</span>))</span>
+<span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>ax <span class="op">=</span> sns.barplot(x<span class="op">=</span>pct.values, y<span class="op">=</span>pct.index, color<span class="op">=</span><span class="st">"#0C2340"</span>)</span>
+<span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a>ax.bar_label(ax.containers[<span class="dv">0</span>], fmt<span class="op">=</span><span class="st">"</span><span class="sc">%.1f%%</span><span class="st">"</span>, padding<span class="op">=</span><span class="dv">4</span>)</span>
+<span id="cb8-26"><a href="#cb8-26" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Share of drives (%)"</span>)</span>
+<span id="cb8-27"><a href="#cb8-27" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">""</span>)</span>
+<span id="cb8-28"><a href="#cb8-28" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"How 2026 NFL drives end (Through Week 13)"</span>)</span>
+<span id="cb8-29"><a href="#cb8-29" aria-hidden="true" tabindex="-1"></a>ax.set_xlim(<span class="dv">0</span>, pct.<span class="bu">max</span>() <span class="op">+</span> <span class="dv">6</span>)</span>
+<span id="cb8-30"><a href="#cb8-30" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb8-31"><a href="#cb8-31" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb8-32"><a href="#cb8-32" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>3861 drives
+result_group
+Punt                 37.3
+Touchdown            24.0
+Field goal           17.4
+Turnover             12.0
+Turnover on downs     5.7
+Missed/blocked FG     3.1
+Other                 0.5
+Name: proportion, dtype: float64</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-10-output-2.png" width="765" height="422" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-2-run-by-down-and-distance" class="level2">
+<h2 class="anchored" data-anchor-id="viz-2-run-by-down-and-distance">VIZ 2: Run % by Down and Distance</h2>
+<p>Run rate is highest on 2nd &amp; short at 66% and falls steadily as the distance grows, down to 28% on 2nd &amp; long. The sharpest drop comes on third down, where teams run about half the time with 1-3 yards to go (52%) but only 19% of the time once they need four or more. Scrambles are counted as dropbacks, so the chart compares true runs against passing plays.</p>
+<div id="c8c51d25" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>p <span class="op">=</span> plays.copy()</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>p[<span class="st">"is_run"</span>] <span class="op">=</span> (p[<span class="st">"play_cat"</span>] <span class="op">==</span> <span class="st">"run"</span>) <span class="op">&amp;</span> <span class="op">~</span>p[<span class="st">"scramble"</span>]</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> situation(r):</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    d, dist <span class="op">=</span> r[<span class="st">"down"</span>], r[<span class="st">"distance_num"</span>]</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> d <span class="op">==</span> <span class="dv">1</span>:</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"1st &amp; 10"</span> <span class="cf">if</span> dist <span class="op">==</span> <span class="dv">10</span> <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> d <span class="kw">in</span> (<span class="dv">2</span>, <span class="dv">3</span>):</span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>        size <span class="op">=</span> <span class="st">"short (1-3)"</span> <span class="cf">if</span> dist <span class="op">&lt;=</span> <span class="dv">3</span> <span class="cf">else</span> <span class="st">"medium (4-6)"</span> <span class="cf">if</span> dist <span class="op">&lt;=</span> <span class="dv">6</span> <span class="cf">else</span> <span class="st">"long (7+)"</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="ss">f"</span><span class="sc">{</span><span class="bu">int</span>(d)<span class="sc">}{</span><span class="st">'nd'</span> <span class="cf">if</span> d <span class="op">==</span> <span class="dv">2</span> <span class="cf">else</span> <span class="st">'rd'</span><span class="sc">}</span><span class="ss"> &amp; </span><span class="sc">{</span>size<span class="sc">}</span><span class="ss">"</span></span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>p[<span class="st">"situation"</span>] <span class="op">=</span> p.<span class="bu">apply</span>(situation, axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>order <span class="op">=</span> [<span class="st">"1st &amp; 10"</span>,</span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a>         <span class="st">"2nd &amp; short (1-3)"</span>, <span class="st">"2nd &amp; medium (4-6)"</span>, <span class="st">"2nd &amp; long (7+)"</span>,</span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a>         <span class="st">"3rd &amp; short (1-3)"</span>, <span class="st">"3rd &amp; medium (4-6)"</span>, <span class="st">"3rd &amp; long (7+)"</span>]</span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-19"><a href="#cb10-19" aria-hidden="true" tabindex="-1"></a>summary <span class="op">=</span> p.groupby(<span class="st">"situation"</span>).agg(run_pct<span class="op">=</span>(<span class="st">"is_run"</span>, <span class="st">"mean"</span>),</span>
+<span id="cb10-20"><a href="#cb10-20" aria-hidden="true" tabindex="-1"></a>                                     plays<span class="op">=</span>(<span class="st">"is_run"</span>, <span class="st">"size"</span>)).reindex(order)</span>
+<span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a>summary[<span class="st">"run_pct"</span>] <span class="op">*=</span> <span class="dv">100</span></span>
+<span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(summary.<span class="bu">round</span>(<span class="dv">1</span>))</span>
+<span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-24"><a href="#cb10-24" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="fl">4.5</span>))</span>
+<span id="cb10-25"><a href="#cb10-25" aria-hidden="true" tabindex="-1"></a>ax <span class="op">=</span> sns.barplot(x<span class="op">=</span>summary[<span class="st">"run_pct"</span>].values, y<span class="op">=</span>summary.index, color<span class="op">=</span><span class="st">"#0C2340"</span>)</span>
+<span id="cb10-26"><a href="#cb10-26" aria-hidden="true" tabindex="-1"></a>ax.bar_label(ax.containers[<span class="dv">0</span>],</span>
+<span id="cb10-27"><a href="#cb10-27" aria-hidden="true" tabindex="-1"></a>             labels<span class="op">=</span>[<span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:.0f}</span><span class="ss">%  (n=</span><span class="sc">{</span>n<span class="sc">:,}</span><span class="ss">)"</span> <span class="cf">for</span> v, n <span class="kw">in</span> <span class="bu">zip</span>(summary[<span class="st">"run_pct"</span>], summary[<span class="st">"plays"</span>])],</span>
+<span id="cb10-28"><a href="#cb10-28" aria-hidden="true" tabindex="-1"></a>             padding<span class="op">=</span><span class="dv">4</span>)</span>
+<span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a>ax.axvline(<span class="dv">50</span>, color<span class="op">=</span><span class="st">"gray"</span>, linestyle<span class="op">=</span><span class="st">"--"</span>, linewidth<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Run plays (</span><span class="sc">% o</span><span class="st">f run + dropback plays)"</span>)</span>
+<span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">""</span>)</span>
+<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Run rate by down and distance, 2026 NFL (Through Week 13)"</span>)</span>
+<span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a>ax.set_xlim(<span class="dv">0</span>, <span class="dv">100</span>)</span>
+<span id="cb10-34"><a href="#cb10-34" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb10-35"><a href="#cb10-35" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb10-36"><a href="#cb10-36" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                    run_pct  plays
+situation                         
+1st &amp; 10               50.9   9096
+2nd &amp; short (1-3)      66.4   1204
+2nd &amp; medium (4-6)     50.0   1798
+2nd &amp; long (7+)        28.0   4666
+3rd &amp; short (1-3)      52.0   1347
+3rd &amp; medium (4-6)      9.8   1214
+3rd &amp; long (7+)         9.3   2246</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-11-output-2.png" width="766" height="422" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-3-avg-yards-by-play-type" class="level2">
+<h2 class="anchored" data-anchor-id="viz-3-avg-yards-by-play-type">VIZ 3: Avg Yards by Play Type</h2>
+<p>Completions average 11.2 yards and runs average 4.0, while incompletions gain nothing. Sacks are the only play type that loses yardage, averaging -6.5 yards. That puts a sack about 6.5 yards behind an incompletion, since it costs the offense both a down and field position.</p>
+<div id="9c9de0ea" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> play_group(r):</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_cat"</span>] <span class="op">==</span> <span class="st">"sack"</span>:</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"Sack"</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_cat"</span>] <span class="op">==</span> <span class="st">"run"</span>:</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span> <span class="cf">if</span> r[<span class="st">"scramble"</span>] <span class="cf">else</span> <span class="st">"Run"</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_type"</span>] <span class="op">==</span> <span class="st">"Incompletion"</span>:</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"Incompletion"</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="st">"interception"</span> <span class="kw">in</span> r[<span class="st">"play_type"</span>].lower():</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="st">"Completion"</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a>p[<span class="st">"play_group"</span>] <span class="op">=</span> p.<span class="bu">apply</span>(play_group, axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a>order <span class="op">=</span> [<span class="st">"Completion"</span>, <span class="st">"Run"</span>, <span class="st">"Incompletion"</span>, <span class="st">"Sack"</span>]</span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a>yds <span class="op">=</span> p.groupby(<span class="st">"play_group"</span>).agg(avg_yards<span class="op">=</span>(<span class="st">"yards_gained"</span>, <span class="st">"mean"</span>),</span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a>                                  plays<span class="op">=</span>(<span class="st">"yards_gained"</span>, <span class="st">"size"</span>)).reindex(order)</span>
+<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(yds.<span class="bu">round</span>(<span class="dv">2</span>))</span>
+<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a>colors <span class="op">=</span> [<span class="st">"#0C2340"</span> <span class="cf">if</span> g <span class="op">!=</span> <span class="st">"Sack"</span> <span class="cf">else</span> <span class="st">"#C8102E"</span> <span class="cf">for</span> g <span class="kw">in</span> order]</span>
+<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="fl">4.5</span>))</span>
+<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a>bars <span class="op">=</span> ax.bar(order, yds[<span class="st">"avg_yards"</span>].values, color<span class="op">=</span>colors)</span>
+<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a>ax.bar_label(bars, fmt<span class="op">=</span><span class="st">"</span><span class="sc">%.1f</span><span class="st">"</span>, padding<span class="op">=</span><span class="dv">3</span>)</span>
+<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a>ax.axhline(<span class="dv">0</span>, color<span class="op">=</span><span class="st">"black"</span>, linewidth<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Average yards gained"</span>)</span>
+<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Average yards by play type, 2026 NFL (Through Week 13)"</span>)</span>
+<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb12-27"><a href="#cb12-27" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb12-28"><a href="#cb12-28" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>              avg_yards  plays
+play_group                    
+Completion        11.19   7749
+Run                3.95   9409
+Incompletion       0.00   4143
+Sack              -6.46    903</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-12-output-2.png" width="760" height="422" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-4-sack-comparison" class="level2">
+<h2 class="anchored" data-anchor-id="viz-4-sack-comparison">VIZ 4: Sack Comparison</h2>
+<p>On 2nd &amp; 7-10, a sack leaves the offense an average of 14.8 yards to go on 3rd down, compared with 8.9 after an incompletion and 6.9 after a short run. Drives that start from a sack score 27% of the time, versus about 43% after an incompletion or a short run. With 157 sacks in this sample the exact percentages are approximate, but the gap is large enough to hold up.</p>
+<div id="1931bcd0" class="cell" data-execution_count="12">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>sub <span class="op">=</span> p[(p[<span class="st">"down"</span>] <span class="op">==</span> <span class="dv">2</span>) <span class="op">&amp;</span> p[<span class="st">"distance_num"</span>].between(<span class="dv">7</span>, <span class="dv">10</span>)].copy()</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> outcome(r):</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_group"</span>] <span class="op">==</span> <span class="st">"Sack"</span>:</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"Sack"</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_group"</span>] <span class="op">==</span> <span class="st">"Incompletion"</span>:</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"Incompletion"</span></span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r[<span class="st">"play_group"</span>] <span class="op">==</span> <span class="st">"Run"</span> <span class="kw">and</span> <span class="dv">0</span> <span class="op">&lt;=</span> r[<span class="st">"yards_gained"</span>] <span class="op">&lt;=</span> <span class="dv">3</span>:</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="st">"Short run (0-3 yds)"</span></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>sub[<span class="st">"outcome"</span>] <span class="op">=</span> sub.<span class="bu">apply</span>(outcome, axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>sub <span class="op">=</span> sub.dropna(subset<span class="op">=</span>[<span class="st">"outcome"</span>])</span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a>sub[<span class="st">"third_dist"</span>] <span class="op">=</span> sub[<span class="st">"next_distance"</span>].where(sub[<span class="st">"next_down"</span>] <span class="op">==</span> <span class="dv">3</span>)</span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a>order <span class="op">=</span> [<span class="st">"Short run (0-3 yds)"</span>, <span class="st">"Incompletion"</span>, <span class="st">"Sack"</span>]</span>
+<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a>res <span class="op">=</span> sub.groupby(<span class="st">"outcome"</span>).agg(plays<span class="op">=</span>(<span class="st">"outcome"</span>, <span class="st">"size"</span>),</span>
+<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a>                                 avg_yards<span class="op">=</span>(<span class="st">"yards_gained"</span>, <span class="st">"mean"</span>),</span>
+<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a>                                 avg_3rd_dist<span class="op">=</span>(<span class="st">"third_dist"</span>, <span class="st">"mean"</span>),</span>
+<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a>                                 drive_score_pct<span class="op">=</span>(<span class="st">"drive_scored"</span>, <span class="st">"mean"</span>)).reindex(order)</span>
+<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a>res[<span class="st">"drive_score_pct"</span>] <span class="op">*=</span> <span class="dv">100</span></span>
+<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(res.<span class="bu">round</span>(<span class="dv">2</span>))</span>
+<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a>colors <span class="op">=</span> [<span class="st">"#0C2340"</span>, <span class="st">"#0C2340"</span>, <span class="st">"#C8102E"</span>]</span>
+<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a>labels <span class="op">=</span> [<span class="ss">f"</span><span class="sc">{</span>o<span class="sc">}</span><span class="ch">\n</span><span class="ss">(n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span> <span class="cf">for</span> o, n <span class="kw">in</span> <span class="bu">zip</span>(order, res[<span class="st">"plays"</span>])]</span>
+<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">11</span>, <span class="fl">4.5</span>))</span>
+<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a>bars <span class="op">=</span> axes[<span class="dv">0</span>].bar(labels, res[<span class="st">"avg_3rd_dist"</span>], color<span class="op">=</span>colors)</span>
+<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].bar_label(bars, fmt<span class="op">=</span><span class="st">"</span><span class="sc">%.1f</span><span class="st">"</span>, padding<span class="op">=</span><span class="dv">3</span>)</span>
+<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"Yards to go on 3rd down afterward"</span>)</span>
+<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_ylabel(<span class="st">"Average yards to go"</span>)</span>
+<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a>bars <span class="op">=</span> axes[<span class="dv">1</span>].bar(labels, res[<span class="st">"drive_score_pct"</span>], color<span class="op">=</span>colors)</span>
+<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].bar_label(bars, fmt<span class="op">=</span><span class="st">"%.0f</span><span class="sc">%%</span><span class="st">"</span>, padding<span class="op">=</span><span class="dv">3</span>)</span>
+<span id="cb14-35"><a href="#cb14-35" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"Drives that end in points"</span>)</span>
+<span id="cb14-36"><a href="#cb14-36" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_ylabel(<span class="st">"</span><span class="sc">% o</span><span class="st">f drives"</span>)</span>
+<span id="cb14-37"><a href="#cb14-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-38"><a href="#cb14-38" aria-hidden="true" tabindex="-1"></a>fig.suptitle(<span class="st">"After a 2nd &amp; 7-10: short run vs. incompletion vs. sack (2026, through Week 13)"</span>)</span>
+<span id="cb14-39"><a href="#cb14-39" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb14-40"><a href="#cb14-40" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb14-41"><a href="#cb14-41" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                     plays  avg_yards  avg_3rd_dist  drive_score_pct
+outcome                                                             
+Short run (0-3 yds)    442       1.83          6.88            41.86
+Incompletion           686       0.00          8.89            42.57
+Sack                   157      -5.96         14.83            27.39</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-13-output-2.png" width="1047" height="427" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-5-why-sacks-are-so-damaging" class="level2">
+<h2 class="anchored" data-anchor-id="viz-5-why-sacks-are-so-damaging">VIZ 5: Why sacks are so damaging</h2>
+<p>Third-down conversion falls from 63% with 1-2 yards to go to 8% with 18 or more. The 14.8 yards left after a typical sack lands in the 14-17 yard range, where only 12% of third downs convert, compared with roughly 27-31% at 7-10 yards. A sack therefore cuts the odds of keeping the drive alive by more than half.</p>
+<div id="e8ae979b" class="cell" data-execution_count="13">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>t3 <span class="op">=</span> p[p[<span class="st">"down"</span>] <span class="op">==</span> <span class="dv">3</span>].copy()</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>t3[<span class="st">"converted"</span>] <span class="op">=</span> t3[<span class="st">"yards_gained"</span>] <span class="op">&gt;=</span> t3[<span class="st">"distance_num"</span>]</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>bins <span class="op">=</span> [<span class="dv">0</span>, <span class="dv">2</span>, <span class="dv">4</span>, <span class="dv">6</span>, <span class="dv">8</span>, <span class="dv">10</span>, <span class="dv">13</span>, <span class="dv">17</span>, <span class="dv">100</span>]</span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>labels <span class="op">=</span> [<span class="st">"1-2"</span>, <span class="st">"3-4"</span>, <span class="st">"5-6"</span>, <span class="st">"7-8"</span>, <span class="st">"9-10"</span>, <span class="st">"11-13"</span>, <span class="st">"14-17"</span>, <span class="st">"18+"</span>]</span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>t3[<span class="st">"dist_bin"</span>] <span class="op">=</span> pd.cut(t3[<span class="st">"distance_num"</span>], bins<span class="op">=</span>bins, labels<span class="op">=</span>labels)</span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>conv <span class="op">=</span> t3.groupby(<span class="st">"dist_bin"</span>, observed<span class="op">=</span><span class="va">True</span>).agg(conv_pct<span class="op">=</span>(<span class="st">"converted"</span>, <span class="st">"mean"</span>),</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>                                                 plays<span class="op">=</span>(<span class="st">"converted"</span>, <span class="st">"size"</span>))</span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>conv[<span class="st">"conv_pct"</span>] <span class="op">*=</span> <span class="dv">100</span></span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(conv.<span class="bu">round</span>(<span class="dv">1</span>))</span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="fl">4.5</span>))</span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>ax.plot(conv.index.astype(<span class="bu">str</span>), conv[<span class="st">"conv_pct"</span>], marker<span class="op">=</span><span class="st">"o"</span>, color<span class="op">=</span><span class="st">"#0C2340"</span>, linewidth<span class="op">=</span><span class="dv">2</span>)</span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> x, y, n <span class="kw">in</span> <span class="bu">zip</span>(conv.index.astype(<span class="bu">str</span>), conv[<span class="st">"conv_pct"</span>], conv[<span class="st">"plays"</span>]):</span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>    ax.annotate(<span class="ss">f"</span><span class="sc">{</span>y<span class="sc">:.0f}</span><span class="ss">%</span><span class="ch">\n</span><span class="ss">(n=</span><span class="sc">{</span>n<span class="sc">:,}</span><span class="ss">)"</span>, (x, y), textcoords<span class="op">=</span><span class="st">"offset points"</span>,</span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>                xytext<span class="op">=</span>(<span class="dv">0</span>, <span class="dv">10</span>), ha<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>ax.set_ylim(<span class="dv">0</span>, conv[<span class="st">"conv_pct"</span>].<span class="bu">max</span>() <span class="op">+</span> <span class="dv">15</span>)</span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Yards to go on 3rd down"</span>)</span>
+<span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Conversion rate (%)"</span>)</span>
+<span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"3rd-down conversion rate by distance, 2026 NFL (Through Week 13)"</span>)</span>
+<span id="cb16-22"><a href="#cb16-22" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb16-23"><a href="#cb16-23" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb16-24"><a href="#cb16-24" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>          conv_pct  plays
+dist_bin                 
+1-2           63.2    990
+3-4           49.6    712
+5-6           42.5    859
+7-8           31.3    658
+9-10          26.2    664
+11-13         24.2    430
+14-17         12.4    291
+18+            7.9    203</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-14-output-2.png" width="759" height="422" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-6-which-down-is-a-sack-most-detrimental" class="level2">
+<h2 class="anchored" data-anchor-id="viz-6-which-down-is-a-sack-most-detrimental">VIZ 6: Which down is a sack most detrimental</h2>
+<p>A sack lowers the scoring rate on every down: from 49% to 34% on 1st &amp; 10, from 43% to 27% on 2nd &amp; 7-10, and from 28% to 19% on 3rd &amp; 7-10. In relative terms, that is a 28-34% drop in a drive’s chances of scoring no matter when the sack happens. Each down has between 121 and 220 sacks, so the exact gaps should be read as approximate.</p>
+<div id="3145f341" class="cell" data-execution_count="14">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> p[((p[<span class="st">"down"</span>] <span class="op">==</span> <span class="dv">1</span>) <span class="op">&amp;</span> (p[<span class="st">"distance_num"</span>] <span class="op">==</span> <span class="dv">10</span>)) <span class="op">|</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>      (p[<span class="st">"down"</span>].isin([<span class="dv">2</span>, <span class="dv">3</span>]) <span class="op">&amp;</span> p[<span class="st">"distance_num"</span>].between(<span class="dv">7</span>, <span class="dv">10</span>))].copy()</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> d[d[<span class="st">"play_group"</span>].isin([<span class="st">"Sack"</span>, <span class="st">"Incompletion"</span>])]</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>tab <span class="op">=</span> (d.groupby([<span class="st">"down"</span>, <span class="st">"play_group"</span>])</span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>         .agg(plays<span class="op">=</span>(<span class="st">"drive_scored"</span>, <span class="st">"size"</span>), score_pct<span class="op">=</span>(<span class="st">"drive_scored"</span>, <span class="st">"mean"</span>))</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>         .reset_index())</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>tab[<span class="st">"score_pct"</span>] <span class="op">*=</span> <span class="dv">100</span></span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(tab.<span class="bu">round</span>(<span class="dv">1</span>))</span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>pv <span class="op">=</span> tab.pivot(index<span class="op">=</span><span class="st">"down"</span>, columns<span class="op">=</span><span class="st">"play_group"</span>, values<span class="op">=</span><span class="st">"score_pct"</span>)</span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>ns <span class="op">=</span> tab.pivot(index<span class="op">=</span><span class="st">"down"</span>, columns<span class="op">=</span><span class="st">"play_group"</span>, values<span class="op">=</span><span class="st">"plays"</span>)</span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="fl">4.5</span>))</span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> np.arange(<span class="bu">len</span>(pv))</span>
+<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a>w <span class="op">=</span> <span class="fl">0.38</span></span>
+<span id="cb18-17"><a href="#cb18-17" aria-hidden="true" tabindex="-1"></a>b1 <span class="op">=</span> ax.bar(x <span class="op">-</span> w<span class="op">/</span><span class="dv">2</span>, pv[<span class="st">"Incompletion"</span>], w, color<span class="op">=</span><span class="st">"#0C2340"</span>, label<span class="op">=</span><span class="st">"Incompletion"</span>)</span>
+<span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a>b2 <span class="op">=</span> ax.bar(x <span class="op">+</span> w<span class="op">/</span><span class="dv">2</span>, pv[<span class="st">"Sack"</span>], w, color<span class="op">=</span><span class="st">"#C8102E"</span>, label<span class="op">=</span><span class="st">"Sack"</span>)</span>
+<span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a>ax.bar_label(b1, labels<span class="op">=</span>[<span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:.0f}</span><span class="ss">%</span><span class="ch">\n</span><span class="ss">(n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span> <span class="cf">for</span> v, n <span class="kw">in</span> <span class="bu">zip</span>(pv[<span class="st">"Incompletion"</span>], ns[<span class="st">"Incompletion"</span>])],</span>
+<span id="cb18-20"><a href="#cb18-20" aria-hidden="true" tabindex="-1"></a>             padding<span class="op">=</span><span class="dv">3</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a>ax.bar_label(b2, labels<span class="op">=</span>[<span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:.0f}</span><span class="ss">%</span><span class="ch">\n</span><span class="ss">(n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span> <span class="cf">for</span> v, n <span class="kw">in</span> <span class="bu">zip</span>(pv[<span class="st">"Sack"</span>], ns[<span class="st">"Sack"</span>])],</span>
+<span id="cb18-22"><a href="#cb18-22" aria-hidden="true" tabindex="-1"></a>             padding<span class="op">=</span><span class="dv">3</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb18-23"><a href="#cb18-23" aria-hidden="true" tabindex="-1"></a>ax.set_xticks(x)</span>
+<span id="cb18-24"><a href="#cb18-24" aria-hidden="true" tabindex="-1"></a>ax.set_xticklabels([<span class="st">"1st &amp; 10"</span>, <span class="st">"2nd &amp; 7-10"</span>, <span class="st">"3rd &amp; 7-10"</span>])</span>
+<span id="cb18-25"><a href="#cb18-25" aria-hidden="true" tabindex="-1"></a>ax.set_ylim(<span class="dv">0</span>, <span class="bu">max</span>(pv.<span class="bu">max</span>()) <span class="op">+</span> <span class="dv">12</span>)</span>
+<span id="cb18-26"><a href="#cb18-26" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Drives that end in points (%)"</span>)</span>
+<span id="cb18-27"><a href="#cb18-27" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Drive scoring rate after a sack vs. an incompletion, by down"</span>)</span>
+<span id="cb18-28"><a href="#cb18-28" aria-hidden="true" tabindex="-1"></a>ax.legend(frameon<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb18-29"><a href="#cb18-29" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb18-30"><a href="#cb18-30" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb18-31"><a href="#cb18-31" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>   down    play_group  plays  score_pct
+0   1.0  Incompletion   1293       49.0
+1   1.0          Sack    232       34.5
+2   2.0  Incompletion    686       42.6
+3   2.0          Sack    157       27.4
+4   3.0  Incompletion    431       28.3
+5   3.0          Sack    128       18.8</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-15-output-2.png" width="759" height="422" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-7-where-the-lost-scores-go" class="level2">
+<h2 class="anchored" data-anchor-id="viz-7-where-the-lost-scores-go">VIZ 7: Where the lost scores go</h2>
+<p>After a 1st &amp; 10 sack, 18% of drives end in a touchdown, compared with 26% after an incompletion. The lost scoring mostly shows up as punts, which rise from 26% to 37%, along with a bump in turnovers from 10% to 16%. Turnovers on downs barely change, so sacked offenses are not going for it more often; their stalled drives end in punts and turnovers instead.</p>
+<div id="f19c780b" class="cell" data-execution_count="15">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> p[(p[<span class="st">"down"</span>] <span class="op">==</span> <span class="dv">1</span>) <span class="op">&amp;</span> (p[<span class="st">"distance_num"</span>] <span class="op">==</span> <span class="dv">10</span>)</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>      <span class="op">&amp;</span> p[<span class="st">"play_group"</span>].isin([<span class="st">"Sack"</span>, <span class="st">"Incompletion"</span>])].copy()</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>s[<span class="st">"result_group"</span>] <span class="op">=</span> s[<span class="st">"drive_result"</span>].<span class="bu">map</span>(group_result)</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> s[s[<span class="st">"result_group"</span>] <span class="op">!=</span> <span class="st">"End of half/game"</span>]</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>cols <span class="op">=</span> [<span class="st">"Touchdown"</span>, <span class="st">"Field goal"</span>, <span class="st">"Missed/blocked FG"</span>, <span class="st">"Punt"</span>,</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Turnover"</span>, <span class="st">"Turnover on downs"</span>, <span class="st">"Other"</span>]</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>mix <span class="op">=</span> (pd.crosstab(s[<span class="st">"play_group"</span>], s[<span class="st">"result_group"</span>], normalize<span class="op">=</span><span class="st">"index"</span>) <span class="op">*</span> <span class="dv">100</span>)</span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>mix <span class="op">=</span> mix.reindex(columns<span class="op">=</span>cols, fill_value<span class="op">=</span><span class="dv">0</span>).loc[[<span class="st">"Incompletion"</span>, <span class="st">"Sack"</span>]]</span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a>ns <span class="op">=</span> s[<span class="st">"play_group"</span>].value_counts()</span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(mix.<span class="bu">round</span>(<span class="dv">1</span>))</span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a>palette <span class="op">=</span> {<span class="st">"Touchdown"</span>: <span class="st">"#0C2340"</span>, <span class="st">"Field goal"</span>: <span class="st">"#3E6A9E"</span>, <span class="st">"Missed/blocked FG"</span>: <span class="st">"#A9BCD6"</span>,</span>
+<span id="cb20-14"><a href="#cb20-14" aria-hidden="true" tabindex="-1"></a>           <span class="st">"Punt"</span>: <span class="st">"#9AA0A6"</span>, <span class="st">"Turnover"</span>: <span class="st">"#C8102E"</span>, <span class="st">"Turnover on downs"</span>: <span class="st">"#E8888F"</span>,</span>
+<span id="cb20-15"><a href="#cb20-15" aria-hidden="true" tabindex="-1"></a>           <span class="st">"Other"</span>: <span class="st">"#DDDDDD"</span>}</span>
+<span id="cb20-16"><a href="#cb20-16" aria-hidden="true" tabindex="-1"></a>dark <span class="op">=</span> {<span class="st">"Touchdown"</span>, <span class="st">"Field goal"</span>, <span class="st">"Turnover"</span>}</span>
+<span id="cb20-17"><a href="#cb20-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-18"><a href="#cb20-18" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">3.8</span>))</span>
+<span id="cb20-19"><a href="#cb20-19" aria-hidden="true" tabindex="-1"></a>left <span class="op">=</span> np.zeros(<span class="bu">len</span>(mix))</span>
+<span id="cb20-20"><a href="#cb20-20" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> c <span class="kw">in</span> cols:</span>
+<span id="cb20-21"><a href="#cb20-21" aria-hidden="true" tabindex="-1"></a>    vals <span class="op">=</span> mix[c].values</span>
+<span id="cb20-22"><a href="#cb20-22" aria-hidden="true" tabindex="-1"></a>    ax.barh(<span class="bu">range</span>(<span class="bu">len</span>(mix)), vals, left<span class="op">=</span>left, color<span class="op">=</span>palette[c], label<span class="op">=</span>c)</span>
+<span id="cb20-23"><a href="#cb20-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i, (v, l) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(vals, left)):</span>
+<span id="cb20-24"><a href="#cb20-24" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> v <span class="op">&gt;=</span> <span class="dv">5</span>:</span>
+<span id="cb20-25"><a href="#cb20-25" aria-hidden="true" tabindex="-1"></a>            ax.text(l <span class="op">+</span> v <span class="op">/</span> <span class="dv">2</span>, i, <span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:.0f}</span><span class="ss">%"</span>, ha<span class="op">=</span><span class="st">"center"</span>, va<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">9</span>,</span>
+<span id="cb20-26"><a href="#cb20-26" aria-hidden="true" tabindex="-1"></a>                    color<span class="op">=</span><span class="st">"white"</span> <span class="cf">if</span> c <span class="kw">in</span> dark <span class="cf">else</span> <span class="st">"black"</span>)</span>
+<span id="cb20-27"><a href="#cb20-27" aria-hidden="true" tabindex="-1"></a>    left <span class="op">+=</span> vals</span>
+<span id="cb20-28"><a href="#cb20-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-29"><a href="#cb20-29" aria-hidden="true" tabindex="-1"></a>ax.set_yticks(<span class="bu">range</span>(<span class="bu">len</span>(mix)))</span>
+<span id="cb20-30"><a href="#cb20-30" aria-hidden="true" tabindex="-1"></a>ax.set_yticklabels([<span class="ss">f"</span><span class="sc">{</span>g<span class="sc">}</span><span class="ss"> (n=</span><span class="sc">{</span>ns[g]<span class="sc">:,}</span><span class="ss">)"</span> <span class="cf">for</span> g <span class="kw">in</span> mix.index])</span>
+<span id="cb20-31"><a href="#cb20-31" aria-hidden="true" tabindex="-1"></a>ax.set_xlim(<span class="dv">0</span>, <span class="dv">100</span>)</span>
+<span id="cb20-32"><a href="#cb20-32" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Share of drives (%)"</span>)</span>
+<span id="cb20-33"><a href="#cb20-33" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"How drives end after a 1st &amp; 10 incompletion vs. sack (2026, through Week 13)"</span>)</span>
+<span id="cb20-34"><a href="#cb20-34" aria-hidden="true" tabindex="-1"></a>ax.legend(ncol<span class="op">=</span><span class="dv">4</span>, loc<span class="op">=</span><span class="st">"upper center"</span>, bbox_to_anchor<span class="op">=</span>(<span class="fl">0.5</span>, <span class="op">-</span><span class="fl">0.25</span>), frameon<span class="op">=</span><span class="va">False</span>, fontsize<span class="op">=</span><span class="dv">8</span>)</span>
+<span id="cb20-35"><a href="#cb20-35" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb20-36"><a href="#cb20-36" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb20-37"><a href="#cb20-37" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>result_group  Touchdown  Field goal  Missed/blocked FG  Punt  Turnover  \
+play_group                                                               
+Incompletion       25.7        24.9                4.6  26.2      10.3   
+Sack               17.9        18.8                1.8  37.2      16.1   
+
+result_group  Turnover on downs  Other  
+play_group                              
+Incompletion                7.9    0.3  
+Sack                        6.4    1.8  </code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-16-output-2.png" width="864" height="334" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-8-team-sack-rate" class="level2">
+<h2 class="anchored" data-anchor-id="viz-8-team-sack-rate">VIZ 8: Team sack rate</h2>
+<p>Sack rates vary by more than 3x across offenses, from 10.1% of dropbacks for the Chargers and the Browns down to 3.2% for the Chiefs. The league average is 6.6%, and 15 teams sit above it. Dropbacks include passes, sacks, and scrambles.</p>
+<div id="d14e71a0" class="cell" data-execution_count="16">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co"># dropbacks = passes + sacks + scrambles</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>db <span class="op">=</span> p[p[<span class="st">"play_cat"</span>].isin([<span class="st">"pass"</span>, <span class="st">"sack"</span>]) <span class="op">|</span> p[<span class="st">"scramble"</span>]]</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>team <span class="op">=</span> db.groupby(<span class="st">"offense"</span>).agg(dropbacks<span class="op">=</span>(<span class="st">"play_cat"</span>, <span class="st">"size"</span>),</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>                                 sacks<span class="op">=</span>(<span class="st">"play_cat"</span>, <span class="kw">lambda</span> s: (s <span class="op">==</span> <span class="st">"sack"</span>).<span class="bu">sum</span>()))</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>team[<span class="st">"sack_rate"</span>] <span class="op">=</span> team[<span class="st">"sacks"</span>] <span class="op">/</span> team[<span class="st">"dropbacks"</span>] <span class="op">*</span> <span class="dv">100</span></span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a><span class="co"># scoring-drive % per offense (excluding end of half/game), saved for chart 3</span></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>team[<span class="st">"scoring_drive_pct"</span>] <span class="op">=</span> real.groupby(<span class="st">"offense"</span>)[<span class="st">"drive_scored"</span>].mean() <span class="op">*</span> <span class="dv">100</span></span>
+<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-10"><a href="#cb22-10" aria-hidden="true" tabindex="-1"></a>team <span class="op">=</span> team.sort_values(<span class="st">"sack_rate"</span>, ascending<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb22-11"><a href="#cb22-11" aria-hidden="true" tabindex="-1"></a>league_avg <span class="op">=</span> team[<span class="st">"sacks"</span>].<span class="bu">sum</span>() <span class="op">/</span> team[<span class="st">"dropbacks"</span>].<span class="bu">sum</span>() <span class="op">*</span> <span class="dv">100</span></span>
+<span id="cb22-12"><a href="#cb22-12" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(team.<span class="bu">round</span>(<span class="dv">1</span>))</span>
+<span id="cb22-13"><a href="#cb22-13" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"League average: </span><span class="sc">{</span>league_avg<span class="sc">:.1f}</span><span class="ss">%"</span>)</span>
+<span id="cb22-14"><a href="#cb22-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-15"><a href="#cb22-15" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">8</span>, <span class="dv">9</span>))</span>
+<span id="cb22-16"><a href="#cb22-16" aria-hidden="true" tabindex="-1"></a>colors <span class="op">=</span> [<span class="st">"#C8102E"</span> <span class="cf">if</span> v <span class="op">&gt;</span> league_avg <span class="cf">else</span> <span class="st">"#0C2340"</span> <span class="cf">for</span> v <span class="kw">in</span> team[<span class="st">"sack_rate"</span>]]</span>
+<span id="cb22-17"><a href="#cb22-17" aria-hidden="true" tabindex="-1"></a>bars <span class="op">=</span> ax.barh(team.index[::<span class="op">-</span><span class="dv">1</span>], team[<span class="st">"sack_rate"</span>][::<span class="op">-</span><span class="dv">1</span>], color<span class="op">=</span>colors[::<span class="op">-</span><span class="dv">1</span>])</span>
+<span id="cb22-18"><a href="#cb22-18" aria-hidden="true" tabindex="-1"></a>ax.bar_label(bars, fmt<span class="op">=</span><span class="st">"</span><span class="sc">%.1f%%</span><span class="st">"</span>, padding<span class="op">=</span><span class="dv">3</span>, fontsize<span class="op">=</span><span class="dv">8</span>)</span>
+<span id="cb22-19"><a href="#cb22-19" aria-hidden="true" tabindex="-1"></a>ax.axvline(league_avg, color<span class="op">=</span><span class="st">"gray"</span>, linestyle<span class="op">=</span><span class="st">"--"</span>, linewidth<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb22-20"><a href="#cb22-20" aria-hidden="true" tabindex="-1"></a>ax.text(league_avg, <span class="op">-</span><span class="fl">1.4</span>, <span class="ss">f"League avg </span><span class="sc">{</span>league_avg<span class="sc">:.1f}</span><span class="ss">%"</span>, ha<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">8</span>, color<span class="op">=</span><span class="st">"gray"</span>)</span>
+<span id="cb22-21"><a href="#cb22-21" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Sacks taken per dropback (%)"</span>)</span>
+<span id="cb22-22"><a href="#cb22-22" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Sack rate by offense, 2026 NFL (through Week 13)"</span>)</span>
+<span id="cb22-23"><a href="#cb22-23" aria-hidden="true" tabindex="-1"></a>ax.set_xlim(<span class="dv">0</span>, team[<span class="st">"sack_rate"</span>].<span class="bu">max</span>() <span class="op">+</span> <span class="fl">1.5</span>)</span>
+<span id="cb22-24"><a href="#cb22-24" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb22-25"><a href="#cb22-25" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb22-26"><a href="#cb22-26" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>         dropbacks  sacks  sack_rate  scoring_drive_pct
+offense                                                
+LAC            427     43       10.1               32.5
+CLE            467     47       10.1               35.9
+PHI            426     39        9.2               32.8
+MIA            379     34        9.0               32.4
+TB             419     37        8.8               39.2
+NYJ            403     34        8.4               44.8
+SEA            376     31        8.2               37.6
+PIT            415     32        7.7               40.2
+NYG            447     34        7.6               40.9
+MIN            388     29        7.5               39.5
+CAR            444     33        7.4               44.4
+NE             396     29        7.3               37.4
+ARI            489     34        7.0               34.6
+NO             504     34        6.7               35.2
+BAL            404     27        6.7               38.0
+IND            423     27        6.4               38.3
+LV             443     28        6.3               44.1
+BUF            369     23        6.2               56.2
+GB             456     28        6.1               39.5
+WSH            465     28        6.0               40.8
+HOU            434     26        6.0               47.0
+ATL            398     23        5.8               31.2
+CHI            462     26        5.6               44.2
+DET            432     24        5.6               50.4
+TEN            424     23        5.4               39.0
+CIN            485     26        5.4               50.0
+JAX            410     20        4.9               50.4
+SF             393     18        4.6               51.8
+LAR            445     19        4.3               43.1
+DEN            397     15        3.8               38.5
+DAL            481     18        3.7               54.2
+KC             441     14        3.2               44.2
+League average: 6.6%</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-17-output-2.png" width="759" height="854" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="viz-9-sack-rate-vs.-scoring-drives" class="level2">
+<h2 class="anchored" data-anchor-id="viz-9-sack-rate-vs.-scoring-drives">VIZ 9: Sack Rate vs.&nbsp;Scoring Drives</h2>
+<p>Teams that take sacks more often score on fewer drives, with a correlation of -0.56 between sack rate and scoring-drive percentage. LAC, PHI, and MIA take many sacks and score on the fewest drives, while DAL, JAX, and CIN take few and score the most. The relationship is moderate, not tight: NYJ and CAR score often despite high sack rates, and DEN scores rarely despite few sacks, so sacks are one piece of what drives scoring at the team level.</p>
+<div id="7713a661" class="cell" data-execution_count="17">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>avg_score <span class="op">=</span> real[<span class="st">"drive_scored"</span>].mean() <span class="op">*</span> <span class="dv">100</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> team[<span class="st">"sack_rate"</span>].corr(team[<span class="st">"scoring_drive_pct"</span>])</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Correlation between sack rate and scoring-drive %: </span><span class="sc">{</span>r<span class="sc">:.2f}</span><span class="ss">"</span>)</span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">6.5</span>))</span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>ax.scatter(team[<span class="st">"sack_rate"</span>], team[<span class="st">"scoring_drive_pct"</span>], color<span class="op">=</span><span class="st">"#0C2340"</span>, s<span class="op">=</span><span class="dv">45</span>, zorder<span class="op">=</span><span class="dv">3</span>)</span>
+<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> t, row <span class="kw">in</span> team.iterrows():</span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>    ax.annotate(t, (row[<span class="st">"sack_rate"</span>], row[<span class="st">"scoring_drive_pct"</span>]),</span>
+<span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>                textcoords<span class="op">=</span><span class="st">"offset points"</span>, xytext<span class="op">=</span>(<span class="dv">4</span>, <span class="dv">4</span>), fontsize<span class="op">=</span><span class="dv">8</span>)</span>
+<span id="cb24-10"><a href="#cb24-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-11"><a href="#cb24-11" aria-hidden="true" tabindex="-1"></a>ax.axvline(league_avg, color<span class="op">=</span><span class="st">"gray"</span>, linestyle<span class="op">=</span><span class="st">"--"</span>, linewidth<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb24-12"><a href="#cb24-12" aria-hidden="true" tabindex="-1"></a>ax.axhline(avg_score, color<span class="op">=</span><span class="st">"gray"</span>, linestyle<span class="op">=</span><span class="st">"--"</span>, linewidth<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb24-13"><a href="#cb24-13" aria-hidden="true" tabindex="-1"></a>ax.text(<span class="fl">0.02</span>, <span class="fl">0.97</span>, <span class="st">"Few sacks, score a lot"</span>, transform<span class="op">=</span>ax.transAxes, va<span class="op">=</span><span class="st">"top"</span>, fontsize<span class="op">=</span><span class="dv">9</span>, color<span class="op">=</span><span class="st">"gray"</span>)</span>
+<span id="cb24-14"><a href="#cb24-14" aria-hidden="true" tabindex="-1"></a>ax.text(<span class="fl">0.98</span>, <span class="fl">0.03</span>, <span class="st">"Many sacks, score less"</span>, transform<span class="op">=</span>ax.transAxes, ha<span class="op">=</span><span class="st">"right"</span>, fontsize<span class="op">=</span><span class="dv">9</span>, color<span class="op">=</span><span class="st">"gray"</span>)</span>
+<span id="cb24-15"><a href="#cb24-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-16"><a href="#cb24-16" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Sacks taken per dropback (%)"</span>)</span>
+<span id="cb24-17"><a href="#cb24-17" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Drives that end in points (%)"</span>)</span>
+<span id="cb24-18"><a href="#cb24-18" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="ss">f"Sack rate vs. scoring drives by offense, 2026 NFL (through Week 13)</span><span class="ch">\n</span><span class="ss">r = </span><span class="sc">{</span>r<span class="sc">:.2f}</span><span class="ss">"</span>)</span>
+<span id="cb24-19"><a href="#cb24-19" aria-hidden="true" tabindex="-1"></a>sns.despine()</span>
+<span id="cb24-20"><a href="#cb24-20" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb24-21"><a href="#cb24-21" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Correlation between sack rate and scoring-drive %: -0.56</code></pre>
+</div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="README_files/figure-html/cell-18-output-2.png" width="855" height="614" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
